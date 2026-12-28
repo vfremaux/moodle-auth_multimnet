@@ -1,5 +1,9 @@
 <?php
 
+// Abusive PSR12 rule : adds useless spaces in string concatenation.
+// phpcs:disable PSR12.Operators.OperatorSpacing.NoSpaceBefore
+// phpcs:disable PSR12.Operators.OperatorSpacing.NoSpaceAfter
+
 $string['pluginname'] = '"Multinode" Moodle Network extension';
 $string['auth_multimnettitle'] = '"Multinode" Moodle Network extension';
 $string['auth_multimnetdescription'] = 'This authentication uses Mnet and Mnet auth to route users to their adeqsuate entry point when they need open a session in a multinode Moodle. The auth can guess about the user\'s legacy origin and ask the origin door to authenticate before browsing back to the current node.';
