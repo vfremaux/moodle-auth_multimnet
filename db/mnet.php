@@ -16,6 +16,10 @@
 
 defined('MOODLE_INTERNAL') || die;
 
+// Abusive PSR12 rule : adds useless spaces in string concatenation.
+// phpcs:disable PSR12.Operators.OperatorSpacing.NoSpaceBefore
+// phpcs:disable PSR12.Operators.OperatorSpacing.NoSpaceAfter
+
 /**
  * This file contains the mnet services for the user_mnet_host plugin
  *

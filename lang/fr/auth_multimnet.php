@@ -1,5 +1,9 @@
 <?php
 
+// Abusive PSR12 rule : adds useless spaces in string concatenation.
+// phpcs:disable PSR12.Operators.OperatorSpacing.NoSpaceBefore
+// phpcs:disable PSR12.Operators.OperatorSpacing.NoSpaceAfter
+
 $string['pluginname'] = 'Authentification en réseau MNET total';
 $string['auth_multimnettitle'] = 'Réseau Moodle "total"';
 $string['auth_multimnetdescription'] = 'Cette authentification permet de router automatiquement des utilisateurs vers leur porte d\'entrée d\'origine dans un réseau MNET fonctionnant en mode multinoeuds. Le site d\'origine est détecté à partir des données d\'identification de compte, et le noeud d\'origine de l\'utilisateur est déterminé. Le plugin délègue la création de la session active au portail d\'origine de l\'utlisateur (si autorisé) et ramène l\'utilisateur sur la page d\'accueil du noeud courant.';
