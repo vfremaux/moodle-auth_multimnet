@@ -15,8 +15,9 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
+ * Host authorization of the auth_multimnet plugin.
+ *
  * @package auth_multimnet
- * @category auth
  * @author Valery Fremaux (valery.fremaux@gmail.com)
  * @copyright 2011 onwards Valery Fremaux
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
@@ -39,7 +40,7 @@ $context = context_system::instance();
 $primaryhost = required_param('primary', PARAM_URL);
 
 $PAGE->set_context($context);
-$PAGE->set_url(new moodle_url('/auth/multimnet/host_authorization.php', array('primary' => $primaryhost)));
+$PAGE->set_url(new moodle_url('/auth/multimnet/host_authorization.php', ['primary' => $primaryhost]));
 $PAGE->set_heading(get_string('hostaccesscontrol', 'auth_multimnet'));
 $PAGE->set_title(get_string('hostaccesscontrol', 'auth_multimnet'));
 

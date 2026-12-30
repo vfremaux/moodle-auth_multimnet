@@ -22,17 +22,20 @@ defined('MOODLE_INTERNAL') || die();
 
 /**
  * @package auth_multimnet
- * @category auth
  * @author Valery Fremaux (valery.fremaux@gmail.com)
  * @copyright 2011 onwards Valery Fremaux
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 require_once ($CFG->dirroot.'/auth/multimnet/auth.php');
 
+/**
+ * Auth multimnet event observer class.
+ * @package auth_multimnet
+ */
 class auth_multimnet_event_observer {
 
     /**
-     * Record primary location of the user in central register. 
+     * Record primary location of the user in central register.
      * this needs the central register features being enabled in the
      * local node.
      */
@@ -43,7 +46,7 @@ class auth_multimnet_event_observer {
             return;
         }
 
-        $user = $DB->get_record($e->objecttable, array('id' => $e->objectid));
+        $user = $DB->get_record($e->objecttable, ['id' => $e->objectid]);
 
         if (!empty($auth->config->enable_central_register)) {
             if ($user->auth != 'multimnet' && $user->auth != 'mnet') {
@@ -58,7 +61,7 @@ class auth_multimnet_event_observer {
     public static function on_user_updated($e) {
         global $DB;
 
-        $user = $DB->get_record($e->objecttable, array('id' => $e->objectid));
+        $user = $DB->get_record($e->objecttable, ['id' => $e->objectid]);
 
         if (!$auth = multimnet_get_enabled()) {
             return;
@@ -92,9 +95,9 @@ class auth_multimnet_event_observer {
         }
 
         if (!empty($auth->config->enable_central_register)) {
-            // user never should be mnet if deleted as GUI forbids this
+            // User never should be mnet if deleted as GUI forbids this.
             if ($olduser->auth != 'multimnet' && $olduser->auth != 'mnet') {
-               $auth->update_primary_location($olduser->username, 'deleted', 1);
+                $auth->update_primary_location($olduser->username, 'deleted', 1);
             }
         }
     }

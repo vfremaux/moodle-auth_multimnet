@@ -14,13 +14,21 @@
 // You should have received a copy of the GNU General Public License
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
+/**
+ * Event observers definition of the auth_multimnet plugin.
+ *
+ * @package auth_multimnet
+ * @copyright 2011 onwards Valery Fremaux
+ * @license http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
+
 defined('MOODLE_INTERNAL') || die;
 
 // Abusive PSR12 rule : adds useless spaces in string concatenation.
 // phpcs:disable PSR12.Operators.OperatorSpacing.NoSpaceBefore
 // phpcs:disable PSR12.Operators.OperatorSpacing.NoSpaceAfter
 
-/**
+/*
  * @package auth_multimnet
  * @category event
  * @author Valery Fremaux (valery.fremaux@gmail.com)
@@ -29,26 +37,26 @@ defined('MOODLE_INTERNAL') || die;
  */
 
 /* List of handlers */
-$observers = array (
-    array(
+$observers = [
+    [
         'eventname'   => '\core\event\user_created',
         'callback'    => 'auth_multimnet_event_observer::on_user_created',
         'includefile' => '/auth/multimnet/observers.php',
         'internal'    => true,
         'priority'    => 9999,
-    ),
-    array(
+    ],
+    [
         'eventname'   => '\core\event\user_updated',
         'callback'    => 'auth_multimnet_event_observer::on_user_updated',
         'includefile' => '/auth/multimnet/observers.php',
         'internal'    => true,
         'priority'    => 9999,
-    ),
-    array(
+    ],
+    [
         'eventname'   => '\core\event\user_deleted',
         'callback'    => 'auth_multimnet_event_observer::on_user_deleted',
         'includefile' => '/auth/multimnet/observers.php',
         'internal'    => true,
         'priority'    => 9999,
-    ),
-);
+    ],
+];

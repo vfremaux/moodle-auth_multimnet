@@ -18,7 +18,6 @@
  * Version details.
  *
  * @package    auth_multimnet
- * @category   auth
  * @copyright  2013 Valery Fremaux (valery.fremaux@gmail.com)
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
@@ -29,12 +28,12 @@ defined('MOODLE_INTERNAL') || die();
 // phpcs:disable PSR12.Operators.OperatorSpacing.NoSpaceBefore
 // phpcs:disable PSR12.Operators.OperatorSpacing.NoSpaceAfter
 
-$plugin->version   = 2025022100;        // The current plugin version (Date: YYYYMMDDXX)
-$plugin->requires  = 2022041900;        // Requires this Moodle version
-$plugin->component = 'auth_multimnet';       // Full name of the plugin (used for diagnostics)
+$plugin->version   = 2025022100;        // The current plugin version (Date: YYYYMMDDXX).
+$plugin->requires  = 2022041900;        // Requires this Moodle version.
+$plugin->component = 'auth_multimnet';       // Full name of the plugin (used for diagnostics).
 $plugin->maturity = MATURITY_STABLE;
 $plugin->supported = [401, 405];
 $plugin->release = "4.5.0 (Build 2025022100)";
 
 // Non moodle attributes.
-$plugin->codeincrement = '4.5.0001';
+$plugin->codeincrement = '4.5.0002';

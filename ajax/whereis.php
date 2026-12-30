@@ -14,6 +14,14 @@
 // You should have received a copy of the GNU General Public License
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
+/**
+ * Whereis of the auth_multimnet plugin.
+ *
+ * @package auth_multimnet
+ * @copyright 2011 onwards Valery Fremaux
+ * @license http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
+
 // Abusive PSR12 rule : adds useless spaces in string concatenation.
 // phpcs:disable PSR12.Operators.OperatorSpacing.NoSpaceBefore
 // phpcs:disable PSR12.Operators.OperatorSpacing.NoSpaceAfter
@@ -24,7 +32,7 @@ require_once($CFG->dirroot.'/auth/multimnet/lib.php');
 // Security.
 require_login();
 
-/**
+/*
 * This wrapper searches in central register last recent location of a user.
 *
 */
@@ -36,14 +44,12 @@ if (!$auth = multimnet_get_enabled()) {
 }
 
 if ($results = (array)$auth->search_location($query)) {
-    // echo "Searching for $query ";
-    // print_object($results);
     if (count($results) > 1) {
         echo get_string('toomanyresults', 'auth_multimnet');
     } else {
         $location = array_pop($results);
         if ($location->lastmovetime > time() - MINSECS * 10) {
-            $locallocation = $DB->get_record('mnet_host', array('wwwroot' => $location->wwwroot));
+            $locallocation = $DB->get_record('mnet_host', ['wwwroot' => $location->wwwroot]);
             if ($locallocation) {
                 $a->fullname = fullname($location);
                 $a->jumplink = "<a href=\"javascript:jump('{$CFG->wwwroot}','{$locallocation->id}')\">{$locallocation->name}</a>";

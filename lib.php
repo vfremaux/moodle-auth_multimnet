@@ -19,8 +19,9 @@
 // phpcs:disable PSR12.Operators.OperatorSpacing.NoSpaceAfter
 
 /**
+ * Library functions of the auth_multimnet plugin.
+ *
  * @package auth_multimnet
- * @category auth
  * @author Valery Fremaux (valery.fremaux@gmail.com)
  * @copyright 2011 onwards Valery Fremaux
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
@@ -40,8 +41,8 @@
  * checks if the multimnet plugin is part of enabled plugins
  * and returns an instance
  */
-function multimnet_get_enabled(){
-    $authsequence = get_enabled_auth_plugins(true); // auths, in sequence
+function multimnet_get_enabled() {
+    $authsequence = get_enabled_auth_plugins(true); // Auths, in sequence.
     if (in_array('multimnet', $authsequence)) {
         return get_auth_plugin('multimnet');
     }

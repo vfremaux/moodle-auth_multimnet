@@ -15,8 +15,9 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
+ * Jump of the auth_multimnet plugin.
+ *
  * @package auth_multimnet
- * @category auth
  * @author Valery Fremaux (valery.fremaux@gmail.com)
  * @copyright 2011 onwards Valery Fremaux
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
@@ -34,47 +35,49 @@
 
 require_once('../../config.php');
 
-// grab the GET params - wantsurl could be anything - take it
-// with PARAM_RAW
+// Grab the GET params - wantsurl could be anything - take it
+// with PARAM_RAW.
 $hostid = optional_param('hostid', '0', PARAM_INT);
 
-// CHANGE FROM MNET : Multijump rerouting
+// CHANGE FROM MNET : Multijump rerouting.
 $wwwroot = optional_param('wwwroot', '', PARAM_RAW);
-$wwwroot = optional_param('hostwwwroot', $wwwroot, PARAM_RAW); // ensures compatibility with standard versions
+$wwwroot = optional_param('hostwwwroot', $wwwroot, PARAM_RAW); // Ensures compatibility with standard versions.
 $wantsurl = optional_param('wantsurl', '', PARAM_RAW);
 
-// check a bouncing user so we must route its jump through its origin server
-// Fix : Only when multimnet is on, otherwise jump normally from where you are
+// Check a bouncing user so we must route its jump through its origin server
+// Fix : Only when multimnet is on, otherwise jump normally from where you are.
 if (preg_match('/\bmultimnet\b/', $CFG->auth) && ($USER->mnethostid != $CFG->mnet_localhost_id)) {
-    $originhost = $DB->get_record('mnet_host', array('id' => $USER->mnethostid));
-    if (!empty($hostid)){
-        $destinationhost = $DB->get_record('mnet_host', array('id' => $hostid));
+    $originhost = $DB->get_record('mnet_host', ['id' => $USER->mnethostid]);
+    if (!empty($hostid)) {
+        $destinationhost = $DB->get_record('mnet_host', ['id' => $hostid]);
     } else {
         $destinationhost->wwwroot = $wwwroot;
     }
-    $bounceurl = $originhost->wwwroot.'/auth/multimnet/jump.php?wwwroot='.$destinationhost->wwwroot.'&amp;wantsurl='.urlencode($wantsurl);
+    $bounceurl = $originhost->wwwroot.'/auth/multimnet/jump.php?wwwroot='.$destinationhost->wwwroot.'&amp;wantsurl='.urlencode(
+        $wantsurl
+    );
     redirect($bounceurl);
 }
 
 if (empty($hostid) && empty($wwwroot)) {
-    print_error('errornohosttobounceby', 'auth_multimnet');
+    throw new moodle_exception('errornohosttobounceby', 'auth_multimnet');
 }
 if (empty($hostid)) {
-    $host = $DB->get_record('mnet_host', array('wwwroot' => $wwwroot));
+    $host = $DB->get_record('mnet_host', ['wwwroot' => $wwwroot]);
     if (empty($host)) {
-        print_error('erroremptyhostid', 'auth_multimnet');
+        throw new moodle_exception('erroremptyhostid', 'auth_multimnet');
     }
     $hostid = $host->id;
 }
 // /CHANGE
 
 
-// start the mnet session and redirect browser to remote URL
+// Start the mnet session and redirect browser to remote URL.
 $mnetauth = get_auth_plugin('multimnet');
 $url = $mnetauth->start_jump_session($hostid, $wantsurl);
 
 if (empty($url)) {
-    print_error('DEBUG: Jump session was not started correctly or blank URL returned.'); // TODO: errors
+    throw new moodle_exception('DEBUG: Jump session was not started correctly or blank URL returned.'); // TODO: errors.
 }
 redirect($url);
 

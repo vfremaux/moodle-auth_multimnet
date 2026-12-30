@@ -15,8 +15,9 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
+ * Auth of the auth_multimnet plugin.
+ *
  * @package auth_multimnet
- * @category auth
  * @author Valery Fremaux (valery.fremaux@gmail.com)
  * @copyright 2011 onwards Valery Fremaux
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
@@ -27,14 +28,14 @@
  *
  * Multiple host authentication support for Moodle Network.
  *
- * this variant checks for a remote account identity in one of the known 
+ * this variant checks for a remote account identity in one of the known
  * mnet hosts, requires remote login and come back to the local landing page
  * with proper $USER setup and shifted.
- * 
+ *
  * If no user is known in the local base, with neither a local nor remote
  * possible identity, the plugin calls an abstract hook to process an heuristic
  * additional method to try to guess a possible origin node.
- * 
+ *
  * This authentication class might be overloaded for specific use of the heuristic
  * capability.
  */
@@ -44,6 +45,7 @@ defined('MOODLE_INTERNAL') || die();
 // Abusive PSR12 rule : adds useless spaces in string concatenation.
 // phpcs:disable PSR12.Operators.OperatorSpacing.NoSpaceBefore
 // phpcs:disable PSR12.Operators.OperatorSpacing.NoSpaceAfter
+// phpcs:disable moodle.Commenting.ValidTags.Invalid
 
 require_once($CFG->libdir.'/authlib.php');
 require_once($CFG->dirroot.'/mnet/lib.php');
@@ -53,8 +55,12 @@ require_once($CFG->dirroot.'/auth/multimnet/rpclib.php');
 
 /**
  * Moodle Network authentication plugin.
+ * @SuppressWarnings(PHPMD.ExcessiveClassLength)
+ * @SuppressWarnings(PHPMD.TooManyPublicMethods)
+ * @SuppressWarnings(PHPMD.ExcessiveClassComplexity)
+ * @SuppressWarnings(PHPMD.BooleanArgumentFlag)
  */
-class auth_plugin_multimnet extends auth_plugin_base{
+class auth_plugin_multimnet extends auth_plugin_base {
 
     /**
      * Constructor.
@@ -70,95 +76,110 @@ class auth_plugin_multimnet extends auth_plugin_base{
      * are correct for local logins. Always returns false, as local users do not
      * need to login over mnet xmlrpc.
      *
-     * We need this to process the heuristic on username. In case we are using central register, 
+     * We need this to process the heuristic on username. In case we are using central register,
      * we need get a primary identity host for this username
      *
      * @param string $username The username
      * @param string $password The password
      * @return bool Authentication success or failure.
+     * @SuppressWarnings(PHPMD.CyclomaticComplexity)
+     * @SuppressWarnings(PHPMD.NPathComplexity)
+     * @SuppressWarnings(PHPMD.LongVariable)
      */
-    function user_login($username, $password) {
+    public function user_login($username, $password) {
         global $CFG, $SESSION, $DB;
 
-        $identities = $DB->get_records('user', array('username' => $username, 'deleted' => 0));
+        $identities = $DB->get_records('user', ['username' => $username, 'deleted' => 0]);
 
         if (empty($identities)) {
 
-            if (debugging()) debug_trace("Fetch remote identity location");
-            // if we have no identities at all. We cannot do anything else than rely on other plugins
+            if (debugging()) {
+                debug_trace("Fetch remote identity location");
+            }
+            // If we have no identities at all. We cannot do anything else than rely on other plugins
             // fallbackdomain should not be set on the fallback host, as local accounts from the fallback
-            // will be authenticated as they are : local 
+            // will be authenticated as they are : local.
             if (!empty($this->config->enable_central_register)) {
-                if (!empty($this->config->fallback_domain)){ // this denotes we are on the fallback domain
+                if (!empty($this->config->fallback_domain)) {
+                    // This denotes we are on the fallback domain.
                     $knownmnethostforusername = $this->get_primary_location($username);
                 } else {
-                    // query locally
-                    $knownmnethostforusername = $DB->get_field('auth_multimnet_user', 'mnethostid', array('username' => $username));
+                    // Query locally.
+                    $knownmnethostforusername = $DB->get_field('auth_multimnet_user', 'mnethostid', ['username' => $username]);
                 }
             } else {
-                if (debugging()) debug_trace("No register");
+                if (debugging()) {
+                    debug_trace("No register");
+                }
                 return false;
             }
         } else {
-                
+
             if (count($identities) > 1) {
-                // we have several accounts, such as a manual account and a MNET account
-                // this is rather indeterministic situation, but we can chooose local identity prepends
-                if (debugging()) debug_trace("Unresolved identity choice. Let local override");
+                // We have several accounts, such as a manual account and a MNET account
+                // this is rather indeterministic situation, but we can chooose local identity prepends.
+                if (debugging()) {
+                    debug_trace("Unresolved identity choice. Let local override");
+                }
                 return false;
             }
 
-            // at this stage, account is local and has local mnethostid, or is mnet and may have foreign mnethostid
+            // At this stage, account is local and has local mnethostid, or is mnet and may have foreign mnethostid
             // we anyway only process if the account is mnet.
-            $identity = array_pop($identities); // should be only one
+            $identity = array_pop($identities); // Should be only one.
             if ($identity->auth != 'multimnet') {
-                // pass thru to let other plugins manage
-                if (debugging()) debug_trace("Non matched auth type. Let other");
+                // Pass thru to let other plugins manage.
+                if (debugging()) {
+                    debug_trace("Non matched auth type. Let other");
+                }
                 return false;
             }
         }
 
         if (empty($knownmnethostforusername)) {
-            $knownmnethostforusername = $DB->get_field('user', 'mnethostid', array('username' => $username));
+            $knownmnethostforusername = $DB->get_field('user', 'mnethostid', ['username' => $username]);
         }
-        
-        // if we failed we try to guess it from his username
+
+        // If we failed we try to guess it from his username.
         if (empty($knownmnethostforusername)) {
             $knownmnethostforusername = $this->guess_origin_for_username($username);
         }
 
-        // if the username is known but not from here, try bouncing its sign on and 
-        // come back through a remote mnet jumping
-        // debug_trace("Redirecting login to base host ID : $knownmnethostforusername ");
+        // If the username is known but not from here, try bouncing its sign on and
+        // come back through a remote mnet jumping.
         if ($knownmnethostforusername && $knownmnethostforusername != $CFG->mnet_localhost_id) {
-            $remotemnet = $DB->get_record('mnet_host', array('id' => $knownmnethostforusername));
+            $remotemnet = $DB->get_record('mnet_host', ['id' => $knownmnethostforusername]);
 
-            $PEER = new mnet_peer;
-            $PEER->set_wwwroot($remotemnet->wwwroot);
+            $peer = new mnet_peer;
+            $peer->set_wwwroot($remotemnet->wwwroot);
 
-            if ($publickey = $PEER->get_public_key()) {
+            if ($publickey = $peer->get_public_key()) {
                 $sso = new StdClass();
                 $sso->username = $username;
                 $sso->password = $password;
                 $sso->from = $CFG->wwwroot;
                 if (isset($SESSION->wantsurl)) {
                     $remotewantsurl = urlencode(str_replace($CFG->wwwroot, '', $SESSION->wantsurl));
-                    $sso->wantsurl = $remotemnet->wwwroot.'/auth/multimnet/jump.php?wwwroot='.urlencode($CFG->wwwroot).'&wantsurl='.$remotewantsurl;
+                    $sso->wantsurl = $remotemnet->wwwroot.'/auth/multimnet/jump.php?wwwroot='.urlencode(
+                        $CFG->wwwroot
+                    ).'&wantsurl='.$remotewantsurl;
                 } else {
                     $sso->wantsurl = $remotemnet->wwwroot.'/auth/multimnet/jump.php?wwwroot='.urlencode($CFG->wwwroot);
                 }
                 $ssoticket = json_encode($sso);
-                if (openssl_seal($ssoticket, $sealedssoticket, $env, array($publickey))){
-                    $url = $remotemnet->wwwroot.'/login/index.php?ssoticket='.urlencode(base64_encode($sealedssoticket)).'&amp;enveloppe='.urlencode(base64_encode($env[0]));
+                if (openssl_seal($ssoticket, $sealedssoticket, $env, [$publickey])) {
+                    $url = $remotemnet->wwwroot.'/login/index.php?ssoticket='.urlencode(
+                        base64_encode($sealedssoticket)
+                    ).'&amp;enveloppe='.urlencode(base64_encode($env[0]));
                     redirect($url);
                 }
             }
         }
 
-        // if everything failed, we let the next authentication plugin play
-        return false; // error("Remote MNET users cannot login locally.");
+        // If everything failed, we let the next authentication plugin play.
+        return false; // Error("Remote MNET users cannot login locally.");.
     }
-    
+
     /**
      * override your own heuristic here
      *
@@ -168,18 +189,18 @@ class auth_plugin_multimnet extends auth_plugin_base{
      *
      * A fallback host can be defined in auth plugin config for trying
      * any unmatched usernames
-     * 
+     *
      * @param string $username a value where from guessing things
      * @return a domain name (without protocol prefix) or a mnet_host id
      */
-    function guess_origin_for_username($username) {
+    public function guess_origin_for_username($username) {
         global $DB;
-        
-        // protects from unconfigured auth plugins
+
+        // Protects from unconfigured auth plugins.
         if (is_null($this->config)) {
             $this->config = get_config('auth/multimnet');
         }
-        
+
         if (preg_match("/{$this->config->login_pattern}/", $username, $matches)) {
             $domain = $matches[1];
 
@@ -205,8 +226,8 @@ class auth_plugin_multimnet extends auth_plugin_base{
      *
      * @return bool
      */
-    function can_change_password() {
-        //TODO: it should be able to redirect, right?
+    public function can_change_password() {
+        // TODO: it should be able to redirect, right?
         return false;
     }
 
@@ -216,7 +237,7 @@ class auth_plugin_multimnet extends auth_plugin_base{
      *
      * @return moodle_url
      */
-    function change_password_url() {
+    public function change_password_url() {
         return null;
     }
 
@@ -225,7 +246,7 @@ class auth_plugin_multimnet extends auth_plugin_base{
      *
      * @return bool
      */
-    function is_internal() {
+    public function is_internal() {
         return false;
     }
 
@@ -236,8 +257,9 @@ class auth_plugin_multimnet extends auth_plugin_base{
      * a form for configuring this plugin.
      *
      * @param array $page An object containing all the data for this page.
+     * @SuppressWarnings(PHPMD.UnusedFormalParameter)
      */
-    function config_form($config, $err, $user_fields) {
+    public function config_form($config, $err, $user_fields) {
         global $CFG, $DB;
 
          $query = "
@@ -282,20 +304,28 @@ class auth_plugin_multimnet extends auth_plugin_base{
             ORDER BY
                 h.name ASC";
 
-        $id_providers       = array();
-        $service_providers  = array();
-        if ($resultset = $DB->get_records_sql($query, array($CFG->mnet_localhost_id))) {
+        $id_providers       = [];
+        $service_providers  = [];
+        if ($resultset = $DB->get_records_sql($query, [$CFG->mnet_localhost_id])) {
             foreach ($resultset as $hostservice) {
                 if (!empty($hostservice->idppublish) && !empty($hostservice->spsubscribe)) {
-                    $service_providers[] = array('id' => $hostservice->id, 'name' => $hostservice->hostname, 'wwwroot' => $hostservice->wwwroot);
+                    $service_providers[] = [
+                        'id' => $hostservice->id,
+                        'name' => $hostservice->hostname,
+                        'wwwroot' => $hostservice->wwwroot,
+                    ];
                 }
                 if (!empty($hostservice->idpsubscribe) && !empty($hostservice->sppublish)) {
-                    $id_providers[] = array('id' => $hostservice->id, 'name' => $hostservice->hostname, 'wwwroot' => $hostservice->wwwroot);
+                    $id_providers[] = [
+                        'id' => $hostservice->id,
+                        'name' => $hostservice->hostname,
+                        'wwwroot' => $hostservice->wwwroot,
+                    ];
                 }
             }
         }
 
-        include $CFG->dirroot.'/auth/multimnet/config.html';
+        include($CFG->dirroot.'/auth/multimnet/config.html');
     }
 
     /**
@@ -304,22 +334,16 @@ class auth_plugin_multimnet extends auth_plugin_base{
      *
      * @param object $config Configuration object
      */
-    function process_config($config) {
-        // set to defaults if undefined
+    public function process_config($config) {
+        // Set to defaults if undefined.
         if (!isset ($config->rpc_negotiation_timeout)) {
             $config->rpc_negotiation_timeout = '30';
         }
-        /*
-        if (!isset ($config->auto_add_remote_users)) {
-            $config->auto_add_remote_users = '0';
-        } See MDL-21327   for why this is commented out
-        set_config('auto_add_remote_users',   $config->auto_add_remote_users,   'auth_mnet');
-        */
-        
+
         if (!isset($config->host_guess_pattern)) {
             $config->host_guess_pattern = '<%%HOSTNAME%%>';
         }
-        
+
         if (!isset($config->login_pattern)) {
             $config->login_pattern = '.*@([^\.]+)';
         }
@@ -340,7 +364,7 @@ class auth_plugin_multimnet extends auth_plugin_base{
             $config->mnetsiteadmins = 0;
         }
 
-        // save settings
+        // Save settings.
         set_config('rpc_negotiation_timeout', $config->rpc_negotiation_timeout, 'auth_multimnet');
         set_config('host_guess_pattern', $config->host_guess_pattern, 'auth/multimnet');
         set_config('login_pattern', $config->login_pattern, 'auth/multimnet');
@@ -357,18 +381,18 @@ class auth_plugin_multimnet extends auth_plugin_base{
      *
      * @return void
      */
-    function cron() {
+    public function cron() {
         global $DB;
 
-        // run the keepalive client
+        // Run the keepalive client.
         multimnet_keepalive_client();
 
-        // admin/cron.php should have run srand for us
-        $random100 = rand(0,100);
+        // Admin/cron.php should have run srand for us.
+        $random100 = rand(0, 100);
         if ($random100 < 10) {     // Approximately 10% of the time.
-            // nuke olden sessions
+            // nuke olden sessions.
             $longtime = time() - (1 * 3600 * 24);
-            $DB->delete_records_select('mnet_session', "expires < ?", array($longtime));
+            $DB->delete_records_select('mnet_session', "expires < ?", [$longtime]);
         }
     }
 
@@ -379,18 +403,18 @@ class auth_plugin_multimnet extends auth_plugin_base{
      *
      * @return   void
      */
-    function prelogout_hook() {
+    public function prelogout_hook() {
         global $CFG, $USER;
 
         if (!is_enabled_auth('multimnet')) {
             return;
         }
 
-        // If the user is local to this Moodle:
+        // If the user is local to this Moodle.
         if ($USER->mnethostid == $this->mnet->id) {
             multimnet_kill_children($USER->username, sha1($_SERVER['HTTP_USER_AGENT']));
 
-        // Else the user has hit 'logout' at a Service Provider Moodle:
+            // Else the user has hit 'logout' at a Service Provider Moodle.
         } else {
             $this->kill_parent($USER->username, sha1($_SERVER['HTTP_USER_AGENT']));
         }
@@ -403,10 +427,10 @@ class auth_plugin_multimnet extends auth_plugin_base{
      * @param   string  $useragent      SHA1 hash of user agent to look for
      * @return  string                  A plaintext report of what has happened
      */
-    function kill_parent($username, $useragent) {
+    public function kill_parent($username, $useragent) {
         global $CFG, $USER, $DB;
 
-        require_once $CFG->dirroot.'/mnet/xmlrpc/client.php';
+        require_once($CFG->dirroot.'/mnet/xmlrpc/client.php');
         $sql = "
             select
                 *
@@ -417,25 +441,25 @@ class auth_plugin_multimnet extends auth_plugin_base{
                 s.useragent  = ? AND
                 s.mnethostid = ?";
 
-        $mnetsessions = $DB->get_records_sql($sql, array($username, $useragent, $USER->mnethostid));
+        $mnetsessions = $DB->get_records_sql($sql, [$username, $useragent, $USER->mnethostid]);
 
-        $ignore = $DB->delete_records('mnet_session',
-                                 array('username' => $username,
+        $DB->delete_records('mnet_session',
+                                 ['username' => $username,
                                  'useragent' => $useragent,
-                                 'mnethostid' => $USER->mnethostid));
+                                 'mnethostid' => $USER->mnethostid]);
 
         if (false != $mnetsessions) {
-            $mnet_peer = new mnet_peer();
-            $mnet_peer->set_id($USER->mnethostid);
+            $mnetpeer = new mnet_peer();
+            $mnetpeer->set_id($USER->mnethostid);
 
-            $mnet_request = new mnet_xmlrpc_client();
-            $mnet_request->set_method('auth/multimnet/rpclib.php/multimnet_kill_children');
+            $mnetrequest = new mnet_xmlrpc_client();
+            $mnetrequest->set_method('auth/multimnet/rpclib.php/multimnet_kill_children');
 
-            // set $token and $useragent parameters
-            $mnet_request->add_param($username);
-            $mnet_request->add_param($useragent);
-            if ($mnet_request->send($mnet_peer) === false) {
-                debugging(join("\n", $mnet_request->error));
+            // Set $token and $useragent parameters.
+            $mnetrequest->add_param($username);
+            $mnetrequest->add_param($useragent);
+            if ($mnetrequest->send($mnetpeer) === false) {
+                debugging(join("\n", $mnetrequest->error));
                 return false;
             }
         }
@@ -450,11 +474,11 @@ class auth_plugin_multimnet extends auth_plugin_base{
      * @param   string  $sessionidarray   An array of session hashes
      * @return  bool                      True on success
      */
-    function end_local_sessions(&$sessionArray) {
+    public function end_local_sessions(&$sessionarray) {
         global $CFG;
-        
-        if (is_array($sessionArray)) {
-            while($session = array_pop($sessionArray)) {
+
+        if (is_array($sessionarray)) {
+            while ($session = array_pop($sessionarray)) {
                 session_kill($session->session_id);
             }
             return true;
@@ -470,11 +494,11 @@ class auth_plugin_multimnet extends auth_plugin_base{
      * @param int    $mnethostid The id of the remote mnethost
      * @return bool              Whether the user can login from the remote host
      */
-    function can_login_remotely($username, $mnethostid) {
+    public function can_login_remotely($username, $mnethostid) {
         global $DB;
 
         $accessctrl = 'allow';
-        $aclrecord = $DB->get_record('mnet_sso_access_control', array('username' => $username, 'mnet_host_id' => $mnethostid));
+        $aclrecord = $DB->get_record('mnet_sso_access_control', ['username' => $username, 'mnet_host_id' => $mnethostid]);
         if (!empty($aclrecord)) {
             $accessctrl = $aclrecord->accessctrl;
         }
@@ -482,81 +506,83 @@ class auth_plugin_multimnet extends auth_plugin_base{
     }
 
     /**
-    * basically receives the sealed credential, unseal it using its
-    * own MNET host keypair, and finds username/password pair in it.
-    *
-    */
-    function loginpage_hook() { 
+     * basically receives the sealed credential, unseal it using its
+     * own MNET host keypair, and finds username/password pair in it.
+     *
+     * @SuppressWarnings(PHPMD.CyclomaticComplexity)
+     * @SuppressWarnings(PHPMD.NPathComplexity)
+     */
+    public function loginpage_hook() {
         global $MNET;
         global $SESSION;
         global $PAGE;
         global $CFG;
-        global $DB;    
-        global $frm; // we must catch the login/index.php $user credential holder.
+        global $DB;
+        global $frm; // We must catch the login/index.php $user credential holder.
 
-        // get rid of MNET potentialIDPs as not needed any more if multimnet is enabled
+        // Get rid of MNET potentialIDPs as not needed any more if multimnet is enabled
         // we use a CSS rule to hide.
-        if(multimnet_get_enabled()){        
+        if (multimnet_get_enabled()) {
             $PAGE->requires->css('/auth/multimnet/condstyles.css');
         }
 
-        if (debugging()) debug_trace("Redirected login from non primary node");
+        if (debugging()) {
+            debug_trace("Redirected login from non primary node");
+        }
 
         $sealedssoticket = base64_decode(optional_param('ssoticket', null, PARAM_RAW));
         $enveloppe = base64_decode(optional_param('enveloppe', null, PARAM_RAW));
 
-        if (!$sealedssoticket){
-            if (debugging()) debug_trace("No ticket");
-            return false; // do nothing other login methods
+        if (!$sealedssoticket) {
+            if (debugging()) {
+                debug_trace("No ticket");
+            }
+            return false; // Do nothing other login methods.
         }
-        
+
         $privatekey = $this->mnet->get_private_key();
-        
-        // We unseal credential
-        $res = openssl_open($sealedssoticket, $ssoticket, $enveloppe, $privatekey);
-                
+
+        // We unseal credential.
+        openssl_open($sealedssoticket, $ssoticket, $enveloppe, $privatekey);
+
         $sso = json_decode($ssoticket);
 
-        $potentialuser = $DB->get_record('user', array('username' => $sso->username));
-        
-        // Trap potential CAS plugin installed and resolve CAS or NOCAS routing
-        get_enabled_auth_plugins(true); // fix the list of enabled auths
+        $potentialuser = $DB->get_record('user', ['username' => $sso->username]);
+
+        // Trap potential CAS plugin installed and resolve CAS or NOCAS routing.
+        get_enabled_auth_plugins(true); // Fix the list of enabled auths.
         if (empty($CFG->auth)) {
-            $authsenabled = array();
+            $authsenabled = [];
         } else {
             $authsenabled = explode(',', $CFG->auth);
         }
-        if (in_array('cas', $authsenabled)){
-            if ($potentialuser->auth == 'cas'){
-                $casmode = 'authCAS=CAS';
-                $_GET['authCAS'] = 'CAS'; // maybe we can add params...
+        if (in_array('cas', $authsenabled)) {
+            if ($potentialuser->auth == 'cas') {
+                $_GET['authCAS'] = 'CAS'; // Maybe we can add params...
             } else {
-                $casmode = 'authCAS=NOCAS';
                 $_GET['authCAS'] = 'NOCAS';
             }
-        } else {
-            $casmode = '';
         }
-        
+
         // If we have user_mnet_host access control installed, check access control
-        // we are actually checking credential AT THE PRIMARY site of the user. 
+        // we are actually checking credential AT THE PRIMARY site of the user.
         // access keys should be consistant in his local profile.
-        if (is_file($CFG->dirroot.'/blocks/user_mnet_hosts/xlib.php')){
+        if (is_file($CFG->dirroot.'/blocks/user_mnet_hosts/xlib.php')) {
             require_once($CFG->dirroot.'/blocks/user_mnet_hosts/xlib.php');
             $access = user_mnet_hosts_read_access($potentialuser, $sso->from);
-            
-            if (!$access){
+
+            if (!$access) {
                 redirect($sso->from.'/auth/multimnet/host_authorization.php?primary='.urlencode($CFG->wwwroot));
             }
-        }        
-        
-        if (!empty($sso) && !empty($sso->username)){
+        }
+
+        if (!empty($sso) && !empty($sso->username)) {
             $frm = new StdClass();
             $frm->username = $sso->username;
             $frm->password = $sso->password;
             $SESSION->wantsurl = $sso->wantsurl;
         }
-        
+
     }
 
     /**
@@ -568,42 +594,35 @@ class auth_plugin_multimnet extends auth_plugin_base{
      * @param object $user user object, later used for $USER
      * @param string $username (with system magic quotes)
      * @param string $password plain text password (with system magic quotes)
+     * @SuppressWarnings(PHPMD.UnusedFormalParameter)
      */
-    function user_authenticated_hook(&$user, $username, $password) {
+    public function user_authenticated_hook(&$user, $username, $password) {
         global $CFG;
-        
+
         $registerenabled = @$this->config->enable_central_register;
-        
-        if ($registerenabled){
-            // register only if primary account is loging in
+
+        if ($registerenabled) {
+            // Register only if primary account is loging in
             // do nothing if fails.
-            // never try to register primary admin
-            if ($user->auth != 'multimnet' && $user->auth != 'mnet' && $username != 'admin'){
+            // never try to register primary admin.
+            if ($user->auth != 'multimnet' && $user->auth != 'mnet' && $username != 'admin') {
                 $this->set_primary_location($user);
             }
-            
-            // the following should occur in landing pages so tracking user moves
-            if ($user->auth == 'mnet' || $user->auth == 'multimnet'){
-                // this will also update lastmovetime 
+
+            // The following should occur in landing pages so tracking user moves.
+            if ($user->auth == 'mnet' || $user->auth == 'multimnet') {
+                // This will also update lastmovetime.
                 $this->update_primary_location($username, 'lastseenmnethost', $CFG->wwwroot);
             }
         }
     }
 
     /**
-    *
-    *
-    */
-    function logoutpage_hook() {
+     *
+     *
+     */
+    public function logoutpage_hook() {
         global $USER, $CFG, $redirect, $DB;
-
-        /*
-        // do not redirect people on their origin node
-        if (!empty($USER->mnethostid) and $USER->mnethostid != $CFG->mnet_localhost_id) {
-            $host = $DB->get_record('mnet_host', array('id' => $USER->mnethostid));
-            $redirect = $host->wwwroot.'/';
-        }
-        */
 
         $redirect = $CFG->wwwroot.'/';
     }
@@ -614,9 +633,9 @@ class auth_plugin_multimnet extends auth_plugin_base{
      * @param object $logline The log information to be trimmed
      * @return object The passed logline object trimmed to not exceed storable limits
      */
-    function trim_logline ($logline) {
-        $limits = array('ip' => 15, 'coursename' => 40, 'module' => 20, 'action' => 40,
-                        'url' => 255);
+    public function trim_logline($logline) {
+        $limits = ['ip' => 15, 'coursename' => 40, 'module' => 20, 'action' => 40,
+                        'url' => 255];
         foreach ($limits as $property => $limit) {
             if (isset($logline->$property)) {
                 $logline->$property = substr($logline->$property, 0, $limit);
@@ -627,42 +646,44 @@ class auth_plugin_multimnet extends auth_plugin_base{
     }
 
     /**
-    * Gets origin information about the user based on unique username in the system
-    *
-    */
-    function get_primary_location($username) {
+     * Gets origin information about the user based on unique username in the system
+     *
+     */
+    public function get_primary_location($username) {
         global $DB;
 
-        if (empty($this->config->fallback_domain)) return null;
+        if (empty($this->config->fallback_domain)) {
+            return null;
+        }
 
-        $mnet_host = $DB->get_record('mnet_host', array('id' => $this->config->fallback_domain));
+        $mnet_host = $DB->get_record('mnet_host', ['id' => $this->config->fallback_domain]);
 
-        $PEER = new mnet_peer();
-        $PEER->set_wwwroot($mnet_host->wwwroot);
+        $peer = new mnet_peer();
+        $peer->set_wwwroot($mnet_host->wwwroot);
 
         debug_trace("Getting user register at {$mnet_host->wwwroot}");
 
-        $rpc_client = new mnet_xmlrpc_client();
-        $rpc_client->set_method('auth/multimnet/rpclib.php/multimnet_get_primary_location');
-        $rpc_client->add_param($username, 'string');
+        $rpcclient = new mnet_xmlrpc_client();
+        $rpcclient->set_method('auth/multimnet/rpclib.php/multimnet_get_primary_location');
+        $rpcclient->add_param($username, 'string');
 
-        if (!$rpc_client->send($PEER)) {
+        if (!$rpcclient->send($peer)) {
             if (debugging()) {
                 echo '<pre>';
-                var_dump($rpc_client);
+                var_dump($rpcclient);
                 echo '</pre>';
             }
             return false;
         } else {
-            $response = json_decode($rpc_client->response);
+            $response = json_decode($rpcclient->response);
 
             if (isset($response->user)) {
-                if ($mnethost = $DB->get_record('mnet_host', array('wwwroot' => $response->user->wwwroot, 'deleted' => 0))) {
+                if ($mnethost = $DB->get_record('mnet_host', ['wwwroot' => $response->user->wwwroot, 'deleted' => 0])) {
                     return $mnethost->id;
                 }
             } else {
                 // If no location, will return false or a textual non numeric error message.
-                if(debugging()){
+                if (debugging()) {
                     echo $response->error;
                 }
             }
@@ -672,17 +693,18 @@ class auth_plugin_multimnet extends auth_plugin_base{
 
     /**
      * TOT : Write this call to check a remote user in the register matching this user.
+     * @SuppressWarnings(PHPMD.UnusedFormalParameter)
      */
-     function is_remotely_registered($user) {
+    public function is_remotely_registered($user) {
         // Call a check mnet service at register to seek for a matching user.
     }
 
     /**
-    * Registers a user information in the central register
-    *
-    *
-    */
-    function set_primary_location($user) {
+     * Registers a user information in the central register
+     *
+     *
+     */
+    public function set_primary_location($user) {
         global $CFG, $DB;
 
         debug_trace("Setting user $user->username in remote register ");
@@ -696,37 +718,30 @@ class auth_plugin_multimnet extends auth_plugin_base{
 
         if ($this->register_is_remote()) {
 
-            $remotemnet = $DB->get_record('mnet_host', array('id' => $this->config->fallback_domain));
+            $remotemnet = $DB->get_record('mnet_host', ['id' => $this->config->fallback_domain]);
 
-            $PEER = new mnet_peer();
-            $PEER->set_wwwroot($remotemnet->wwwroot);
+            $peer = new mnet_peer();
+            $peer->set_wwwroot($remotemnet->wwwroot);
 
-            $rpc_client = new mnet_xmlrpc_client();
-            $rpc_client->set_method('auth/multimnet/rpclib.php/multimnet_register_primary_location');
-            $rpc_client->add_param($location, 'struct');
+            $rpcclient = new mnet_xmlrpc_client();
+            $rpcclient->set_method('auth/multimnet/rpclib.php/multimnet_register_primary_location');
+            $rpcclient->add_param($location, 'struct');
 
-            if (!$rpc_client->send($PEER)) {
-                /*
-                if (debugging()) {
-                    echo '<pre>';
-                    var_dump($rpc_client);
-                    echo '</pre>';
-                }
-                */
+            if (!$rpcclient->send($peer)) {
             } else {
-                $response = json_decode($rpc_client->response);
-                if (debugging() && !empty($response->error)){
+                $response = json_decode($rpcclient->response);
+                if (debugging() && !empty($response->error)) {
                     echo $response->error;
                 }
             }
         } else {
-            // do it locally
+            // Do it locally.
             $locationobj = (object)$location;
             unset($locationobj->wwwroot);
             $locationobj->mnethostid = $CFG->mnet_localhost_id;
             $locationobj->lastseenmnethost = $locationobj->mnethostid;
             $locationobj->lastmovetime = time();
-            if (!$user = $DB->get_record('auth_multimnet_user', array('username' => $user->username))){
+            if (!$user = $DB->get_record('auth_multimnet_user', ['username' => $user->username])) {
                 $DB->insert_record('auth_multimnet_user', $locationobj);
             } else {
                 $locationobj->id = $user->id;
@@ -735,72 +750,84 @@ class auth_plugin_multimnet extends auth_plugin_base{
         }
     }
 
-    function update_primary_location($username, $param, $value) {
+    /**
+     * Update primary location.
+     * @param string $username
+     * @param mixed $param
+     * @param mixed $value
+     * @return bool
+     */
+    public function update_primary_location($username, $param, $value) {
         global $CFG, $DB;
 
-        if (!in_array($param, array('idnumber', 'lastseenmnethost', 'firstname', 'lastname', 'lastmovetime', 'deleted', 'mnethostid', 'wwwroot', 'remoteuserid'))) {
+        if (!in_array($param, [
+            'idnumber',
+            'lastseenmnethost',
+            'firstname',
+            'lastname',
+            'lastmovetime',
+            'deleted',
+            'mnethostid',
+            'wwwroot',
+            'remoteuserid',
+        ])) {
             return;
         }
 
         // We are not the master register.
         if (!empty($this->config->fallback_domain)) {
 
-            $remotemnet = $DB->get_record('mnet_host', array('id' => $this->config->fallback_domain));
+            $remotemnet = $DB->get_record('mnet_host', ['id' => $this->config->fallback_domain]);
 
-            $PEER = new mnet_peer;
-            $PEER->set_wwwroot($remotemnet->wwwroot);
+            $peer = new mnet_peer;
+            $peer->set_wwwroot($remotemnet->wwwroot);
 
-            $rpc_client = new mnet_xmlrpc_client();
-            $rpc_client->set_method('auth/multimnet/rpclib.php/multimnet_update_primary_location');
-            $rpc_client->add_param($username, 'string');
-            $rpc_client->add_param($param, 'string');
-            $rpc_client->add_param($value, 'string');
+            $rpcclient = new mnet_xmlrpc_client();
+            $rpcclient->set_method('auth/multimnet/rpclib.php/multimnet_update_primary_location');
+            $rpcclient->add_param($username, 'string');
+            $rpcclient->add_param($param, 'string');
+            $rpcclient->add_param($value, 'string');
 
-            if (!$rpc_client->send($PEER)) {
+            if (!$rpcclient->send($peer)) {
                 if (debugging()) {
-                    /*
-                    echo '<pre>';
-                    var_dump($rpc_client);
-                    echo '</pre>';
-                    */
                 }
             } else {
-                $response = json_decode($rpc_client->response);
-                if ($response->status == RPC_SUCCESS){
+                $response = json_decode($rpcclient->response);
+                if ($response->status == RPC_SUCCESS) {
                     return true;
                 }
             }
             return false;
         } else {
-            // do it locally
-            $DB->set_field('auth_multimnet_user', $param, $value, array('username' => $username));
+            // Do it locally.
+            $DB->set_field('auth_multimnet_user', $param, $value, ['username' => $username]);
         }
     }
 
-    function search_location($pattern) {
+    /**
+     * Search location.
+     * @param mixed $pattern
+     * @return mixed
+     */
+    public function search_location($pattern) {
         global $DB;
 
         if ($this->config->multimnet_fallback_domain) {
-            $remotemnet = $DB->get_record('mnet_host', array('id' => $this->config->multimnet_fallback_domain)); 
+            $remotemnet = $DB->get_record('mnet_host', ['id' => $this->config->multimnet_fallback_domain]);
 
-            $PEER = new mnet_peer;
-            $PEER->set_wwwroot($remotemnet->wwwroot);
+            $peer = new mnet_peer;
+            $peer->set_wwwroot($remotemnet->wwwroot);
 
-            $rpc_client = new mnet_xmlrpc_client();
-            $rpc_client->set_method('auth/multimnet/rpclib.php/multimnet_search_location');
-            $rpc_client->add_param($pattern, 'string');
-    
-            if (!$rpc_client->send($PEER)) {
+            $rpcclient = new mnet_xmlrpc_client();
+            $rpcclient->set_method('auth/multimnet/rpclib.php/multimnet_search_location');
+            $rpcclient->add_param($pattern, 'string');
+
+            if (!$rpcclient->send($peer)) {
                 if (debugging()) {
-                    /*
-                    echo '<pre>';
-                    var_dump($rpc_client);
-                    echo '</pre>';
-                    */
                 }
             } else {
-                $response = json_decode($rpc_client->response);
-                if ($response->status == RPC_SUCCESS){
+                $response = json_decode($rpcclient->response);
+                if ($response->status == RPC_SUCCESS) {
                     return $response->matches;
                 }
             }
@@ -811,7 +838,7 @@ class auth_plugin_multimnet extends auth_plugin_base{
      * Checks if the register is remote.
      * @return boolean
      */
-    function register_is_remote() {
+    public function register_is_remote() {
         global $CFG;
 
         return !empty($this->config->fallback_domain) && ($this->config->fallback_domain != $CFG->mnet_localhost_id);
@@ -825,76 +852,69 @@ class auth_plugin_multimnet extends auth_plugin_base{
      * @param boolean $wantsurlbackhere defaults to false, means that the remote system should bounce us back here
      *                                  rather than somewhere inside *its* wwwroot
      */
-    function start_jump_session($mnethostid, $wantsurl, $wantsurlbackhere=false) {
+    public function start_jump_session($mnethostid, $wantsurl, $wantsurlbackhere=false) {
         global $CFG, $USER, $DB;
 
-        require_once $CFG->dirroot . '/mnet/xmlrpc/client.php';
+        require_once($CFG->dirroot.'/mnet/xmlrpc/client.php');
 
-// CHANGE FROM MNET : allows multijump and admin hands on.
-/*
-        if (session_is_loggedinas()) {
-            print_error('notpermittedtojumpas', 'mnet');
-        }
-*/
+        // CHANGE FROM MNET : allows multijump and admin hands on.
 
         // Check remote login permissions.
         if (!has_capability('moodle/site:mnetlogintoremote', context_system::instance())
-//                or is_mnet_remote_user($USER)
-// /CHANGE
-                or isguestuser()
-                or !isloggedin()) {
-            print_error('notpermittedtojump', 'mnet');
+        // /CHANGE.
+                || isguestuser()
+                || !isloggedin()) {
+            throw new moodle_exception('notpermittedtojump', 'mnet');
         }
 
-        // check for SSO publish permission first
+        // Check for SSO publish permission first.
         if ($this->has_service($mnethostid, 'sso_sp') == false) {
-            print_error('hostnotconfiguredforsso', 'mnet');
+            throw new moodle_exception('hostnotconfiguredforsso', 'mnet');
         }
 
-        // set RPC timeout to 30 seconds if not configured
+        // Set RPC timeout to 30 seconds if not configured.
         if (empty($this->config->rpc_negotiation_timeout)) {
             $this->config->rpc_negotiation_timeout = 30;
             set_config('rpc_negotiation_timeout', '30', 'auth_multimnet');
         }
 
-        // get the host info
-        $mnet_peer = new mnet_peer();
-        $mnet_peer->set_id($mnethostid);
+        // Get the host info.
+        $mnetpeer = new mnet_peer();
+        $mnetpeer->set_id($mnethostid);
 
-        // set up the session
-        $mnet_session = $DB->get_record('mnet_session',
-                                   array('userid' => $USER->id, 
+        // Set up the session.
+        $mnetsession = $DB->get_record('mnet_session',
+                                   ['userid' => $USER->id,
                                             'mnethostid' => $mnethostid,
-                                            'useragent' => sha1($_SERVER['HTTP_USER_AGENT'])));
-        if ($mnet_session == false) {
-            $mnet_session = new stdClass();
-            $mnet_session->mnethostid = $mnethostid;
-            $mnet_session->userid = $USER->id;
-            $mnet_session->username = $USER->username;
-            $mnet_session->useragent = sha1($_SERVER['HTTP_USER_AGENT']);
-            $mnet_session->token = $this->generate_token();
-            $mnet_session->confirm_timeout = time() + $this->config->rpc_negotiation_timeout;
-            $mnet_session->expires = time() + (integer)ini_get('session.gc_maxlifetime');
-            $mnet_session->session_id = session_id();
-            $mnet_session->id = $DB->insert_record('mnet_session', $mnet_session);
+                                            'useragent' => sha1($_SERVER['HTTP_USER_AGENT'])]);
+        if ($mnetsession == false) {
+            $mnetsession = new stdClass();
+            $mnetsession->mnethostid = $mnethostid;
+            $mnetsession->userid = $USER->id;
+            $mnetsession->username = $USER->username;
+            $mnetsession->useragent = sha1($_SERVER['HTTP_USER_AGENT']);
+            $mnetsession->token = $this->generate_token();
+            $mnetsession->confirm_timeout = time() + $this->config->rpc_negotiation_timeout;
+            $mnetsession->expires = time() + (integer)ini_get('session.gc_maxlifetime');
+            $mnetsession->session_id = session_id();
+            $mnetsession->id = $DB->insert_record('mnet_session', $mnetsession);
         } else {
-            $mnet_session->useragent = sha1($_SERVER['HTTP_USER_AGENT']);
-            $mnet_session->token = $this->generate_token();
-            $mnet_session->confirm_timeout = time() + $this->config->rpc_negotiation_timeout;
-            $mnet_session->expires = time() + (integer)ini_get('session.gc_maxlifetime');
-            $mnet_session->session_id = session_id();
-            $DB->update_record('mnet_session', $mnet_session);
+            $mnetsession->useragent = sha1($_SERVER['HTTP_USER_AGENT']);
+            $mnetsession->token = $this->generate_token();
+            $mnetsession->confirm_timeout = time() + $this->config->rpc_negotiation_timeout;
+            $mnetsession->expires = time() + (integer)ini_get('session.gc_maxlifetime');
+            $mnetsession->session_id = session_id();
+            $DB->update_record('mnet_session', $mnetsession);
         }
 
-        // construct the redirection URL
-        //$transport = mnet_get_protocol($mnet_peer->transport);
+        // Construct the redirection URL.
         $wantsurl = urlencode($wantsurl);
-        if ($mnet_peer->application->name == 'moodle') {
+        if ($mnetpeer->application->name == 'moodle') {
             $ssolandurl = '/auth/multimnet/land.php';
         } else {
-            $ssolandurl = $mnet_peer->application->sso_land_url;
+            $ssolandurl = $mnetpeer->application->sso_land_url;
         }
-        $url = "{$mnet_peer->wwwroot}{$ssolandurl}?token={$mnet_session->token}&idp={$this->mnet->wwwroot}&wantsurl={$wantsurl}";
+        $url = "{$mnetpeer->wwwroot}{$ssolandurl}?token={$mnetsession->token}&idp={$this->mnet->wwwroot}&wantsurl={$wantsurl}";
         if ($wantsurlbackhere) {
             $url .= '&remoteurl=1';
         }
@@ -907,57 +927,64 @@ class auth_plugin_multimnet extends auth_plugin_base{
      * by communicating the token and UA over the XMLRPC transport layer, and
      * returns the local user record on success.
      *
-     *   @param string    $token           The random session token.
-     *   @param mnet_peer $remotepeer   The ID provider mnet_peer object.
-     *   @return array The local user record.
+     * @param string    $token           The random session token.
+     * @param mnet_peer $remotepeer   The ID provider mnet_peer object.
+     * @return array The local user record.
+     * @SuppressWarnings(PHPMD.CyclomaticComplexity)
+     * @SuppressWarnings(PHPMD.NPathComplexity)
+     * @SuppressWarnings(PHPMD.ExcessiveMethodLength)
      */
-    function confirm_mnet_session($token, $remotepeer) {
+    public function confirm_mnet_session($token, $remotepeer) {
         global $CFG, $DB, $SITE;
 
-        require_once $CFG->dirroot . '/mnet/xmlrpc/client.php';
-        require_once $CFG->libdir . '/gdlib.php';
+        require_once($CFG->dirroot.'/mnet/xmlrpc/client.php');
+        require_once($CFG->libdir.'/gdlib.php');
 
-        // verify the remote host is configured locally before attempting RPC call
-        if (! $remotehost = $DB->get_record('mnet_host', array('wwwroot' => $remotepeer->wwwroot, 'deleted' => 0))) {
-            print_error('notpermittedtoland', 'mnet');
+        // Verify the remote host is configured locally before attempting RPC call.
+        if (! $remotehost = $DB->get_record('mnet_host', ['wwwroot' => $remotepeer->wwwroot, 'deleted' => 0])) {
+            throw new moodle_exception('notpermittedtoland', 'mnet');
         }
 
-        // set up the RPC request
+        // Set up the RPC request.
         $mnetrequest = new mnet_xmlrpc_client();
         $mnetrequest->set_method('auth/multimnet/rpclib.php/multimnet_user_authorise');
 
-        // set $token and $useragent parameters
+        // Set $token and $useragent parameters.
         $mnetrequest->add_param($token);
         $mnetrequest->add_param(sha1($_SERVER['HTTP_USER_AGENT']));
 
-        // Thunderbirds are go! Do RPC call and store response
+        // Thunderbirds are go! Do RPC call and store response.
         if ($mnetrequest->send($remotepeer) === true) {
             $remoteuser = (object) $mnetrequest->response;
         } else {
-            // print_object($mnetrequest);
             foreach ($mnetrequest->error as $errormessage) {
                 list($code, $message) = array_map('trim', explode(':', $errormessage, 2));
-                if($code == 702) {
-                    print_error('mnet_session_prohibited', 'mnet', $remotepeer->wwwroot, format_string($SITE->fullname));
+                if ($code == 702) {
+                    throw new moodle_exception(
+                        'mnet_session_prohibited',
+                        'mnet',
+                        $remotepeer->wwwroot,
+                        format_string($SITE->fullname)
+                    );
                     exit;
                 }
                 $message .= "ERROR $code:<br/>$errormessage<br/>";
             }
-            print_error("rpcerror", '', '', $message);
+            throw new moodle_exception("rpcerror", '', '', $message);
         }
         unset($mnetrequest);
 
-        if (empty($remoteuser) or empty($remoteuser->username)) {
-            print_error('unknownerror', 'mnet');
+        if (empty($remoteuser) || empty($remoteuser->username)) {
+            throw new moodle_exception('unknownerror', 'mnet');
             exit;
         }
 
         if (user_not_fully_set_up($remoteuser)) {
-            print_error('notenoughidpinfo', 'mnet');
+            throw new moodle_exception('notenoughidpinfo', 'mnet');
             exit;
         }
 
-        // CHANGE FROM MNET : Invert mnet fields filtering default rule
+        // CHANGE FROM MNET : Invert mnet fields filtering default rule.
         if (!empty($CFG->enablemnetimportfilter)) {
             $remoteuser = mnet_strip_user($remoteuser, mnet_fields_to_import($remotepeer));
         }
@@ -966,8 +993,8 @@ class auth_plugin_multimnet extends auth_plugin_base{
         $remoteuser->auth = 'multimnet';
         $remoteuser->wwwroot = $remotepeer->wwwroot;
 
-        // the user may roam from Moodle 1.x where lang has _utf8 suffix
-        // also, make sure that the lang is actually installed, otherwise set site default
+        // The user may roam from Moodle 1.x where lang has _utf8 suffix
+        // also, make sure that the lang is actually installed, otherwise set site default.
         if (isset($remoteuser->lang)) {
             $remoteuser->lang = clean_param(str_replace('_utf8', '', $remoteuser->lang), PARAM_LANG);
         }
@@ -982,7 +1009,7 @@ class auth_plugin_multimnet extends auth_plugin_base{
         $firsttime = false;
 
         // EXPERIMENTAL CHANGE
-        // If the remote user has a sufficiant heuristic identical profile matching a local account, 
+        // If the remote user has a sufficiant heuristic identical profile matching a local account,
         // let the local account play rather than creating a mnet account.
         // In that case, no propagation of profile attributes are done.
         if ($localuser = $this->guess_local_user_match($remoteuser)) {
@@ -990,21 +1017,16 @@ class auth_plugin_multimnet extends auth_plugin_base{
             $DB->update_record('user', $localuser);
             return $localuser;
         }
-        // CHANGE
+        // CHANGE.
 
-        // get the local record for the remote user
-        $localuser = $DB->get_record('user', array('username' => $remoteuser->username, 'mnethostid' => $remotehost->id));
+        // Get the local record for the remote user.
+        $localuser = $DB->get_record('user', ['username' => $remoteuser->username, 'mnethostid' => $remotehost->id]);
 
-        // add the remote user to the database if necessary, and if allowed
-        // TODO: refactor into a separate function
+        // Add the remote user to the database if necessary, and if allowed
+        // TODO: refactor into a separate function.
         if (empty($localuser) || ! $localuser->id) {
-            /*
-            if (empty($this->config->auto_add_remote_users)) {
-                print_error('nolocaluser', 'mnet');
-            } See MDL-21327   for why this is commented out
-            */
             $remoteuser->mnethostid = $remotehost->id;
-            $remoteuser->firstaccess = time(); // First time user in this server, grab it here
+            $remoteuser->firstaccess = time(); // First time user in this server, grab it here.
             $remoteuser->confirmed = 1;
 
             $remoteuser->id = $DB->insert_record('user', $remoteuser);
@@ -1012,17 +1034,22 @@ class auth_plugin_multimnet extends auth_plugin_base{
             $localuser = $remoteuser;
         }
 
-        // check sso access control list for permission first
+        // Check sso access control list for permission first.
         if (!$this->can_login_remotely($localuser->username, $remotehost->id)) {
-            print_error('sso_mnet_login_refused', 'mnet', '', array('user' => $localuser->username, 'host' => $remotehost->name));
+            throw new moodle_exception(
+                'sso_mnet_login_refused',
+                'mnet',
+                '',
+                ['user' => $localuser->username, 'host' => $remotehost->name]
+            );
         }
 
         $fs = get_file_storage();
 
-        // update the local user record with remote user data
+        // Update the local user record with remote user data.
         foreach ((array) $remoteuser as $key => $val) {
-            if ($key == '_mnet_userpicture_timemodified' and empty($CFG->disableuserimages) and isset($remoteuser->picture)) {
-                // update the user picture if there is a newer verion at the identity provider
+            if ($key == '_mnet_userpicture_timemodified' && empty($CFG->disableuserimages) && isset($remoteuser->picture)) {
+                // Update the user picture if there is a newer verion at the identity provider.
                 $usercontext = context_user::instance($localuser->id, MUST_EXIST);
                 if ($usericonfile = $fs->get_file($usercontext->id, 'user', 'icon', 0, '/', 'f1.png')) {
                     $localtimemodified = $usericonfile->get_timemodified();
@@ -1032,14 +1059,14 @@ class auth_plugin_multimnet extends auth_plugin_base{
                     $localtimemodified = 0;
                 }
 
-                if (!empty($val) and $localtimemodified < $val) {
+                if (!empty($val) && $localtimemodified < $val) {
                     mnet_debug('refetching the user picture from the identity provider host');
                     $fetchrequest = new mnet_xmlrpc_client();
                     $fetchrequest->set_method('auth/multimnet/rcplib.php/multimnet_fetch_user_image');
                     $fetchrequest->add_param($localuser->username);
                     if ($fetchrequest->send($remotepeer) === true) {
                         if (strlen($fetchrequest->response['f1']) > 0) {
-                            $imagefilename = $CFG->tempdir . '/mnet-usericon-' . $localuser->id;
+                            $imagefilename = $CFG->tempdir.'/mnet-usericon-'.$localuser->id;
                             $imagecontents = base64_decode($fetchrequest->response['f1']);
                             file_put_contents($imagefilename, $imagecontents);
                             if ($newrev = process_new_icon($usercontext, 'user', 'icon', 0, $imagefilename)) {
@@ -1047,37 +1074,37 @@ class auth_plugin_multimnet extends auth_plugin_base{
                             }
                             unlink($imagefilename);
                         }
-                        // note that since Moodle 2.0 we ignore $fetchrequest->response['f2']
-                        // the mimetype information provided is ignored and the type of the file is detected
-                        // by process_new_icon()
+                        /* note that since Moodle 2.0 we ignore $fetchrequest->response['f2'] */
+                        // The mimetype information provided is ignored and the type of the file is detected.
+                        /* by process_new_icon() */
                     }
                 }
             }
 
             if ($key == 'myhosts') {
-                $localuser->mnet_foreign_host_array = array();
-                foreach($val as $rhost) {
+                $localuser->mnet_foreign_host_array = [];
+                foreach ($val as $rhost) {
                     $name  = clean_param($rhost['name'], PARAM_ALPHANUM);
                     $url   = clean_param($rhost['url'], PARAM_URL);
                     $count = clean_param($rhost['count'], PARAM_INT);
-                    $url_is_local = stristr($url , $CFG->wwwroot);
-                    if (!empty($name) && !empty($count) && empty($url_is_local)) {
-                        $localuser->mnet_foreign_host_array[] = array('name'  => $name,
+                    $urlislocal = stristr($url , $CFG->wwwroot);
+                    if (!empty($name) && !empty($count) && empty($urlislocal)) {
+                        $localuser->mnet_foreign_host_array[] = ['name'  => $name,
                                                                       'url'   => $url,
-                                                                      'count' => $count);
+                                                                      'count' => $count];
                     }
                 }
             }
 
-            // CHANGE FROM MNET : capture profile fields, check if corresponding entry is defined and update data
-            if (preg_match('/^profile_field_(.*)/', $key, $matches)){
+            // CHANGE FROM MNET : capture profile fields, check if corresponding entry is defined and update data.
+            if (preg_match('/^profile_field_(.*)/', $key, $matches)) {
                 $fieldname = $matches[1];
-                if ($field = $DB->get_record('user_info_field', array('shortname' => $fieldname))){
+                if ($field = $DB->get_record('user_info_field', ['shortname' => $fieldname])) {
                     $datum = new StdClass;
                     $datum->fieldid = $field->id;
                     $datum->userid = $localuser->id;
                     $datum->data = $val;
-                    if ($oldrecord = $DB->get_record('user_info_data', array('fieldid' => $field->id, 'userid' => $localuser->id))){
+                    if ($oldrecord = $DB->get_record('user_info_data', ['fieldid' => $field->id, 'userid' => $localuser->id])) {
                         $datum->id = $oldrecord->id;
                         $DB->update_record('user_info_data', $datum);
                     } else {
@@ -1101,11 +1128,11 @@ class auth_plugin_multimnet extends auth_plugin_base{
         if (!$firsttime) {
             // Repeat customer! let the IDP know about enrolments.
             // we have for this user.
-            // set up the RPC request
+            // set up the RPC request.
             $mnetrequest = new mnet_xmlrpc_client();
             $mnetrequest->set_method('auth/multimnet/rcplib.php/multimnet_update_enrolments');
 
-            /** Pass username and an assoc array of "my courses"
+            /* Pass username and an assoc array of "my courses"
              * with info so that the IDP can maintain mnetservice_enrol_enrolments
              */
             $mnetrequest->add_param($remoteuser->username);
@@ -1113,19 +1140,18 @@ class auth_plugin_multimnet extends auth_plugin_base{
             $courses = enrol_get_users_courses($localuser->id, false, $fields, 'visible DESC,sortorder ASC');
             if (is_array($courses) && !empty($courses)) {
                 // Second request to do the JOINs that we'd have done
-                // inside enrol_get_users_courses() if we had been allowed
+                // inside enrol_get_users_courses() if we had been allowed.
                 $sql = "SELECT c.id,
                                cc.name AS cat_name, cc.description AS cat_description
                           FROM {course} c
                           JOIN {course_categories} cc ON c.category = cc.id
-                         WHERE c.id IN (" . join(',',array_keys($courses)) . ')';
+                         WHERE c.id IN (".join(',', array_keys($courses)).')';
                 $extra = $DB->get_records_sql($sql);
 
                 $keys = array_keys($courses);
                 $studentroles = get_archetype_roles('student');
                 if (!empty($studentroles)) {
                     $defaultrole = reset($studentroles);
-                    //$defaultrole = get_default_course_role($ccache[$shortname]); //TODO: rewrite this completely, there is no default course role any more!!!
                     foreach ($keys as $id) {
                         if ($courses[$id]->visible == 0) {
                             unset($courses[$id]);
@@ -1139,23 +1165,22 @@ class auth_plugin_multimnet extends auth_plugin_base{
                         $courses[$id]->cat_name        = $extra[$id]->cat_name;
                         $courses[$id]->cat_description = $extra[$id]->cat_description;
                         $courses[$id]->defaultrolename = $defaultrole->name;
-                        // coerce to array
+                        // Coerce to array.
                         $courses[$id] = (array)$courses[$id];
                     }
                 } else {
                     throw new moodle_exception('unknownrole', 'error', '', 'student');
                 }
             } else {
-                // if the array is empty, send it anyway
-                // we may be clearing out stale entries
-                $courses = array();
+                // If the array is empty, send it anyway
+                // we may be clearing out stale entries.
+                $courses = [];
             }
             $mnetrequest->add_param($courses);
 
             // Call 0800-RPC Now! -- we don't care too much if it fails
             // as it's just informational.
             if ($mnetrequest->send($remotepeer) === false) {
-                // error_log(print_r($mnetrequest->error,1));
             }
         }
 
@@ -1166,21 +1191,21 @@ class auth_plugin_multimnet extends auth_plugin_base{
      * Use some heuristics to determine if there is no local account superseeding a mnet
      * remote access
      */
-    function guess_local_user_match($remoteuser) {
+    public function guess_local_user_match($remoteuser) {
         global $DB;
 
         // Identity on some profile identfying fields are weighted. A match scroe of 5
-        // should allow considering the account is identical 
-        $weights = array('firstname' => 1,
+        // should allow considering the account is identical.
+        $weights = ['firstname' => 1,
                          'lastname' => 2,
                          'username' => 2,
                          'idnumber' => 4,
-                         'email' => 5);
+                         'email' => 5];
 
-        $userscores = array();
+        $userscores = [];
         foreach ($weights as $key => $weight) {
-            $usermatch = $DB->get_records_select('user', " {$key} = ? AND deleted = 0 ", array($remoteuser->$key));
-            foreach($usermatch as $potentialuser) {
+            $usermatch = $DB->get_records_select('user', " {$key} = ? AND deleted = 0 ", [$remoteuser->$key]);
+            foreach ($usermatch as $potentialuser) {
                 $userscores[$potentialuser->id] += $weight;
                 if ($userscores[$potentialuser->id] >= 5) {
                     // Retain user in cache if reaching matching score.
@@ -1188,9 +1213,11 @@ class auth_plugin_multimnet extends auth_plugin_base{
                 }
             }
         }
-        
-        // speed up if no match
-        if (empty($guessedusers)) return null;
+
+        // Speed up if no match.
+        if (empty($guessedusers)) {
+            return null;
+        }
 
         // Ensure we get matches in order.
         asort($userscores);
@@ -1198,7 +1225,7 @@ class auth_plugin_multimnet extends auth_plugin_base{
         $maxscore = 0;
         $maxuid = 0;
         foreach ($guessedusers as $uid => $user) {
-            // This will catch the first matching user from the highest score
+            // This will catch the first matching user from the highest score.
             if ($maxscore < $userscore[$uid]) {
                 $maxscore = $userscore[$uid];
                 $maxuid = $uid;
@@ -1206,9 +1233,9 @@ class auth_plugin_multimnet extends auth_plugin_base{
             }
             // Here we can track a potential conflict in matching more than one.
             if (($maxscore == $userscore[$uid]) && $maxuid) {
-                // Todo: Chack what to do really. 
+                // Todo: Chack what to do really.
                 // First approach is that this should NOT occur in a sane user base.
-                print_error(get_string('localcollision', 'auth_multimnet'));
+                throw new moodle_exception(get_string('localcollision', 'auth_multimnet'));
             }
         }
     }
@@ -1224,28 +1251,28 @@ class auth_plugin_multimnet extends auth_plugin_base{
     public function update_mnet_session($user, $token, $remotepeer) {
         global $DB;
 
-        $session_gc_maxlifetime = 1440;
+        $sessiongcmaxlifetime = 1440;
         if (isset($user->session_gc_maxlifetime)) {
-            $session_gc_maxlifetime = $user->session_gc_maxlifetime;
+            $sessiongcmaxlifetime = $user->session_gc_maxlifetime;
         }
-        if (!$mnet_session = $DB->get_record('mnet_session',
-                                   array('userid' => $user->id, 
+        if (!$mnetsession = $DB->get_record('mnet_session',
+                                   ['userid' => $user->id,
                                             'mnethostid' => $remotepeer->id,
-                                            'useragent' => sha1($_SERVER['HTTP_USER_AGENT'])))) {
-            $mnet_session = new stdClass();
-            $mnet_session->mnethostid = $remotepeer->id;
-            $mnet_session->userid = $user->id;
-            $mnet_session->username = $user->username;
-            $mnet_session->useragent = sha1($_SERVER['HTTP_USER_AGENT']);
-            $mnet_session->token = $token; // Needed to support simultaneous sessions
-                                           // and preserving DB rec uniqueness
-            $mnet_session->confirm_timeout = time();
-            $mnet_session->expires = time() + (integer)$session_gc_maxlifetime;
-            $mnet_session->session_id = session_id();
-            $mnet_session->id = $DB->insert_record('mnet_session', $mnet_session);
+                                            'useragent' => sha1($_SERVER['HTTP_USER_AGENT'])])) {
+            $mnetsession = new stdClass();
+            $mnetsession->mnethostid = $remotepeer->id;
+            $mnetsession->userid = $user->id;
+            $mnetsession->username = $user->username;
+            $mnetsession->useragent = sha1($_SERVER['HTTP_USER_AGENT']);
+            $mnetsession->token = $token; // Needed to support simultaneous sessions
+                                           // and preserving DB rec uniqueness.
+            $mnetsession->confirm_timeout = time();
+            $mnetsession->expires = time() + (integer)$sessiongcmaxlifetime;
+            $mnetsession->session_id = session_id();
+            $mnetsession->id = $DB->insert_record('mnet_session', $mnetsession);
         } else {
-            $mnet_session->expires = time() + (integer)$session_gc_maxlifetime;
-            $DB->update_record('mnet_session', $mnet_session);
+            $mnetsession->expires = time() + (integer)$sessiongcmaxlifetime;
+            $DB->update_record('mnet_session', $mnetsession);
         }
     }
 
@@ -1253,7 +1280,7 @@ class auth_plugin_multimnet extends auth_plugin_base{
      * Generate a random string for use as an RPC session token.
      */
     protected function generate_token() {
-        return sha1(str_shuffle('' . mt_rand() . time()));
+        return sha1(str_shuffle(''.mt_rand().time()));
     }
 
     /**
@@ -1286,6 +1313,6 @@ class auth_plugin_multimnet extends auth_plugin_base{
                 svc.name = ? AND
                 h2s.subscribe = '1'";
 
-        return $DB->get_records_sql($sql, array($mnethostid, $servicename));
+        return $DB->get_records_sql($sql, [$mnethostid, $servicename]);
     }
 }

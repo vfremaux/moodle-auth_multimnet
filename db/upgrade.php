@@ -18,9 +18,17 @@
 // phpcs:disable PSR12.Operators.OperatorSpacing.NoSpaceBefore
 // phpcs:disable PSR12.Operators.OperatorSpacing.NoSpaceAfter
 
+/**
+ * Xmldb auth multimnet upgrade.
+ * @param mixed $oldversion
+ * @return mixed
+ * @copyright 2011 onwards Valery Fremaux
+ * @license http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ * @package auth_multimnet
+ */
 function xmldb_auth_multimnet_upgrade($oldversion = 0) {
-/// This function does anything necessary to upgrade 
-/// older versions to match current functionality 
+    // This function does anything necessary to upgrade
+    // / older versions to match current functionality.
 
     global $CFG, $DB;
 
@@ -30,7 +38,7 @@ function xmldb_auth_multimnet_upgrade($oldversion = 0) {
 
     if ($oldversion < 2013102203) {
         $table = new xmldb_table('auth_multimnet_user');
-        if (!$dbman->table_exists($table)){
+        if (!$dbman->table_exists($table)) {
             $table->add_field('id', XMLDB_TYPE_INTEGER, 11, XMLDB_UNSIGNED, XMLDB_NOTNULL, XMLDB_SEQUENCE, null);
             $table->add_field('mnethostid', XMLDB_TYPE_INTEGER, 9, XMLDB_UNSIGNED, XMLDB_NOTNULL, null, 0);
             $table->add_field('remoteuserid', XMLDB_TYPE_INTEGER, 11, XMLDB_UNSIGNED, XMLDB_NOTNULL, null, 0);
@@ -43,14 +51,14 @@ function xmldb_auth_multimnet_upgrade($oldversion = 0) {
             $table->add_field('lastmovetime', XMLDB_TYPE_INTEGER, 11, XMLDB_UNSIGNED, XMLDB_NOTNULL, null, 0);
             $table->add_field('deleted', XMLDB_TYPE_INTEGER, 1, XMLDB_UNSIGNED, XMLDB_NOTNULL, null, 0);
 
-            $table->add_key('primary', XMLDB_KEY_PRIMARY, array('id'));
+            $table->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
 
             $dbman->create_table($table);
 
-            // savepoint reached
+            // Savepoint reached.
             upgrade_plugin_savepoint(true, 2013102203, 'auth', 'multimnet');
         }
     }
-    
+
     return $result;
 }
